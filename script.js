@@ -1,130 +1,150 @@
 "use strict";
+// Cole aqui o endereço do seu Worker (veja o README). Não é uma chave secreta.
+const URL_IA = "https://cool-leaf-db6f.samueltubaj981.workers.dev/";
 const $ = s => document.querySelector(s);
-const SEM = "Dado não disponível";
-const TIPOS = { oficial: "Oficial", teste: "Teste independente", estimativa: "Estimativa" };
-let motos = [], dados = null; // dados = última simulação válida
+const TIPOS = { oficial: "Dado oficial (da fabricante, via terceiros)", teste: "Teste independente", estimativa: "Estimativa, não é dado oficial" };
+let modelos = [], atual = null, pedido = 0;
 
-const reais = (v, casas = 2) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: casas, maximumFractionDigits: casas });
-const num = (v, un = "") => v == null ? SEM : v.toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + un;
+const chave = t => String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const limpar = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const nome = m => limpar(`${m.marca} ${m.modelo}${m.anoVersao ? " " + m.anoVersao : ""}`);
-const autonomia = m => m.consumoKmL > 0 && m.tanqueL > 0 ? m.consumoKmL * m.tanqueL : null;
-const semAcento = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-const ler = id => Number($(id).value.trim().replace(",", "."));
+const br = n => n.toLocaleString("pt-BR");
+const kml = v => v == null ? '<span class="sem">Consumo não disponível</span>' : `<span class="valor">${Array.isArray(v) ? v.map(br).join(" a ") : br(v)}</span> km/l`;
 
-/* Cálculos de combustível a partir de um consumo (km/l) */
-function calcular(consumo) {
-  const litrosDia = dados.km / consumo;
-  const dia = litrosDia * dados.preco;
-  return { litrosDia, dia, semana: dia * dados.semana, mes: dia * dados.mes, ano: dia * dados.mes * 12, porKm: dados.preco / consumo };
+/* Cada palavra digitada precisa aparecer na marca, no modelo ou nos apelidos */
+function buscar(texto) {
+  const termos = texto.replace(/\b20[12]\d\b/, "").trim().split(/\s+/).map(chave).filter(Boolean);
+  if (!termos.length) return [];
+  const nota = m => chave(m.modelo).startsWith(termos[0]) ? 0 : 1;
+  return modelos.filter(m => termos.every(t => chave([m.marca, m.modelo, ...m.apelidos].join(" ")).includes(t)))
+    .sort((a, b) => nota(a) - nota(b) || b.registros.length - a.registros.length);
 }
 
-function mostrarCards() {
-  const termos = semAcento($("#busca").value).split(/\s+/);
-  const achadas = motos.filter(m => termos.every(t => semAcento(nome(m)).includes(t)));
-  $("#cards").innerHTML = achadas.map(m => `
-    <article class="card">
-      <h3>${nome(m)}</h3>
-      <p class="grande">${m.consumoKmL ? num(m.consumoKmL) + " km/l" : "—"}</p>
-      <span class="selo">${TIPOS[m.tipoInformacao] || SEM}</span>
-      <dl><dt>Cilindrada</dt><dd>${num(m.cilindrada, " cc")}</dd><dt>Tanque</dt><dd>${num(m.tanqueL, " L")}</dd>
-      <dt>Autonomia teórica</dt><dd>${num(autonomia(m), " km")}</dd><dt>Combustível</dt><dd>${limpar(m.combustivel || SEM)}</dd></dl>
-      ${/^https:\/\//.test(m.fonteUrl) ? `<a href="${limpar(m.fonteUrl)}" target="_blank" rel="noopener">${limpar(m.fonteNome)}</a><small>Consultado em ${m.dataConsulta.split("-").reverse().join("/")}</small>` : `<span>Fonte: ${SEM}</span>`}
-      ${m.observacao ? `<small>${limpar(m.observacao)}</small>` : ""}
-    </article>`).join("") || "<p>Nenhuma moto encontrada. Tente só a marca ou o modelo.</p>";
+function sugerir(lista) {
+  $("#sugestoes").innerHTML = lista.slice(0, 8).map(m => `<li><button type="button" data-i="${modelos.indexOf(m)}">${limpar(m.marca)} ${limpar(m.modelo)}</button></li>`).join("");
 }
 
-function mostrarRanking() {
-  const tipo = $("#tipo").value;
-  const lista = motos.filter(m => m.consumoKmL > 0 && (!tipo || m.tipoInformacao === tipo)).sort((a, b) => b.consumoKmL - a.consumoKmL);
-  $("#lista").innerHTML = lista.map(m => `<li><strong>${nome(m)}</strong>: ${num(m.consumoKmL, " km/l")} <span class="selo">${TIPOS[m.tipoInformacao]}</span>
-    <div class="barra"><i style="width:${m.consumoKmL / lista[0].consumoKmL * 100}%"></i></div></li>`).join("") || "<li>Sem dados para este filtro.</li>";
+function escolher(m) {
+  const texto = $("#nome").value;
+  const ano = Number(texto.match(/\b20[12]\d\b/)?.[0]);
+  const apelido = m.registros.map(r => r.versao).find(v => v && chave(texto).includes(chave(v)));
+  atual = m;
+  $("#nome").value = m.modelo;
+  $("#marca").value = m.marca;
+  $("#ano").innerHTML = '<option value="">Todos</option>' + [...m.anos].reverse().map(a => `<option value="${a}">${a}${m.registros.some(r => r.ano === a) ? "" : " (sem dado)"}</option>`).join("");
+  $("#ano").disabled = false;
+  if (m.anos.includes(ano)) $("#ano").value = ano;
+  atualizarVersoes();
+  if (apelido) $("#versao").value = apelido;
+  sugerir([]);
 }
 
-/* Valida o formulário e devolve os valores, ou mostra o erro */
-function validar() {
-  const d = { preco: ler("#preco"), km: ler("#km"), semana: ler("#semana"), mes: ler("#mes"), real: $("#real").value.trim() ? ler("#real") : null, id: $("#moto").value };
-  const m = motos.find(x => x.id === d.id);
-  const entre = (v, min, max) => Number.isFinite(v) && v >= min && v <= max;
-  let erro = "";
-  if (!m) erro = "Escolha uma motocicleta.";
-  else if (!entre(d.preco, 0.01, 30)) erro = "Informe o preço do litro, entre 0,01 e 30.";
-  else if (!entre(d.km, 0.1, 1500)) erro = "Informe os km por dia, entre 0,1 e 1500.";
-  else if (!Number.isInteger(d.semana) || !entre(d.semana, 1, 7)) erro = "Dias por semana: de 1 a 7.";
-  else if (!Number.isInteger(d.mes) || !entre(d.mes, 1, 31)) erro = "Dias por mês: de 1 a 31.";
-  else if (d.real !== null && !entre(d.real, 5, 100)) erro = "Consumo real: entre 5 e 100 km/l.";
-  else if (d.real === null && !(m.consumoKmL > 0)) erro = "Esta moto não tem consumo verificado. Informe o seu consumo real.";
-  $("#msg").textContent = erro;
-  return erro ? null : d;
+function atualizarVersoes() {
+  const ano = Number($("#ano").value);
+  const versoes = [...new Set(atual.registros.filter(r => !ano || r.ano === ano).map(r => r.versao).filter(Boolean))];
+  $("#versao").innerHTML = '<option value="">Todas</option>' + versoes.map(v => `<option>${limpar(v)}</option>`).join("");
+  $("#versao").disabled = !versoes.length;
 }
 
-function simular(evento) {
-  if (evento) evento.preventDefault();
-  dados = validar();
-  if (!dados) { // evita exibir resultados antigos com entradas inválidas
-    $("#resultado").textContent = "Corrija os campos para calcular.";
-    $("#grafico").textContent = "Faça uma simulação válida para ver o gráfico.";
-  } else {
-    const m = motos.find(x => x.id === dados.id), consumo = dados.real ?? m.consumoKmL, r = calcular(consumo);
-    $("#resultado").innerHTML = `<h3>${nome(m)}</h3><p>Gasto mensal estimado</p><p class="grande">${reais(r.mes)}</p>
-      <dl><dt>Consumo usado</dt><dd>${num(consumo, " km/l")} (${dados.real ? "informado por você" : TIPOS[m.tipoInformacao]})</dd>
-      <dt>Litros por dia</dt><dd>${num(r.litrosDia, " L")}</dd><dt>Por dia</dt><dd>${reais(r.dia)}</dd><dt>Por semana</dt><dd>${reais(r.semana)}</dd>
-      <dt>Por ano (12 meses)</dt><dd>${reais(r.ano)}</dd><dt>Custo por km</dt><dd>${reais(r.porKm, 3)}</dd></dl>`;
-    mostrarGrafico();
+function cartao(r, ano) {
+  const link = /^https:\/\//.test(r.url);
+  return `<article>
+    <h2>${limpar(atual.marca)} ${limpar(atual.modelo)}</h2>
+    <p>Ano: ${r.ano || ano || "não informado pela fonte"}. Versão: ${limpar(r.versao || "não informada")}.</p>
+    <div class="valores"><div>Na cidade<br>${kml(r.cidade)}</div><div>Na estrada<br>${kml(r.estrada)}</div>
+    ${r.media != null ? `<div>Média geral<br>${kml(r.media)}</div>` : ""}</div>
+    ${r.tipo ? `<p><strong>${TIPOS[r.tipo]}</strong></p>` : ""}
+    ${link ? `<p>Fonte: <a href="${limpar(r.url)}" target="_blank" rel="noopener">${limpar(r.fonte)}</a></p>
+    <small>Gasolina. Condições: ${limpar(r.condicao || "não informadas")}. ${limpar(r.obs || "")} Consultado em ${r.verificado.split("-").reverse().join("/")}.</small>` : "<small>Nenhuma fonte verificada para este registro.</small>"}
+  </article>`;
+}
+
+function consultar(e) {
+  if (e) e.preventDefault();
+  if (!atual) {
+    const lista = buscar($("#nome").value);
+    if (lista.length !== 1) {
+      sugerir(lista);
+      $("#resultado").innerHTML = `<p>${lista.length ? "Toque na sua moto na lista de sugestões." : "Ainda não temos dados desta moto. Tente só parte do nome, como “cg” ou “fazer”."}</p>`;
+      return;
+    }
+    escolher(lista[0]);
   }
-  comparar();
+  mostrar(atual, Number($("#ano").value), $("#versao").value);
 }
 
-function mostrarGrafico() {
-  const itens = motos.map(m => ({ m, c: m.id === dados.id && dados.real ? dados.real : m.consumoKmL }))
-    .filter(x => x.c > 0).map(x => ({ ...x, mes: calcular(x.c).mes })).sort((a, b) => a.mes - b.mes);
-  const atual = itens.find(x => x.m.id === dados.id), maior = itens.at(-1).mes;
-  $("#grafico").innerHTML = itens.map(x => {
-    const dif = atual.mes - x.mes;
-    const texto = x === atual ? "sua moto" : Math.abs(dif) < 0.005 ? "mesmo gasto" : dif > 0 ? `economiza ${reais(dif)}` : `gasta ${reais(-dif)} a mais`;
-    return `<div class="linha"><div><span class="${x === atual ? "atual" : ""}">${nome(x.m)} (${texto})</span><strong>${reais(x.mes)}</strong></div>
-      <div class="barra"><i style="width:${x.mes / maior * 100}%"></i></div></div>`;
-  }).join("");
+/* 1) mostra a base; 2) se faltar cidade ou estrada, completa com a IA */
+async function mostrar(m, ano, versao) {
+  const meu = ++pedido;
+  const daVersao = m.registros.filter(r => !versao || r.versao === versao);
+  const achados = daVersao.filter(r => !ano || r.ano === ano).sort((a, b) => (b.ano || 0) - (a.ano || 0));
+  const anoRef = ano || achados[0]?.ano || m.anos.at(-1);
+  let base = achados.filter(r => !r.ano || r.ano === anoRef);
+  if (new Set(base.map(r => r.versao)).size > 1) base = []; // não mistura versões diferentes
+  const real = campo => base.find(r => r[campo] != null)?.[campo];
+  const cartoes = achados.map(r => cartao(r, ano)).join("");
+  let reserva = cartoes;
+  if (!achados.length) {
+    const distancia = r => r.ano && ano ? Math.abs(r.ano - ano) : 99;
+    const perto = Math.min(...daVersao.map(distancia));
+    reserva = `<p class="alerta">Não temos dado com fonte para ${limpar(m.modelo)} ${ano || ""}.${daVersao.length ? " Abaixo há dados de outro ano ou sem ano informado." : ""}</p>`
+      + daVersao.filter(r => distancia(r) === perto).map(r => cartao(r)).join("");
+  }
+  if (real("cidade") != null && real("estrada") != null) { $("#resultado").innerHTML = cartoes; return; }
+  if (!URL_IA) { $("#resultado").innerHTML = reserva + '<p class="nota">Estimativa por inteligência artificial ainda não configurada.</p>'; return; }
+
+  $("#resultado").innerHTML = '<p role="status">Estimando o consumo…</p>' + reserva;
+  try {
+    const ia = await estimar({ marca: m.marca, modelo: m.modelo, ano: anoRef, versao });
+    if (meu !== pedido) return; // o usuário já mudou a consulta
+    if (!ia.suficiente) { $("#resultado").innerHTML = '<p class="alerta">A inteligência artificial não tem informações suficientes para estimar o consumo desta moto.</p>' + reserva; return; }
+    const bloco = (titulo, campo) => `<div>${titulo}<br>${kml(real(campo) ?? ia[campo])}<small style="display:block">${real(campo) != null ? "Com fonte (abaixo)" : "Estimativa da IA"}</small></div>`;
+    $("#resultado").innerHTML = `<article><h2>${limpar(m.marca)} ${limpar(m.modelo)}</h2>
+      <p>Ano: ${anoRef}. Versão: ${limpar(versao || "não escolhida")}.</p>
+      <div class="valores">${bloco("Na cidade", "cidade")}${bloco("Na estrada", "estrada")}</div>
+      <small>Estimativa gerada por inteligência artificial. O consumo real pode variar.</small></article>` + cartoes;
+    document.querySelectorAll("#resultado article + article .sem").forEach(e => e.parentElement.remove());
+  } catch (erro) {
+    console.error(erro);
+    if (meu !== pedido) return;
+    $("#resultado").innerHTML = `<p class="alerta">${erro.message === "429" ? "O limite gratuito de estimativas foi atingido. Tente mais tarde." : "Não foi possível gerar a estimativa agora. Toque em Consultar para tentar de novo."}</p>` + reserva;
+  }
 }
 
-function comparar() {
-  const ids = [...document.querySelectorAll(".seletores select")].map(s => s.value).filter(Boolean);
-  const sel = [...new Set(ids)].map(id => motos.find(m => m.id === id));
-  if (sel.length < 2) { $("#comparacao").innerHTML = "<p>Escolha pelo menos duas motos diferentes.</p>"; return; }
-  // o comparador usa sempre o consumo da base, para comparar em pé de igualdade
-  const res = sel.map(m => dados && m.consumoKmL > 0 ? calcular(m.consumoKmL) : null);
-  const pior = Math.max(...res.filter(Boolean).map(r => r.mes));
-  const linha = (titulo, fn) => `<tr><th scope="row">${titulo}</th>${sel.map((m, i) => `<td>${fn(m, res[i])}</td>`).join("")}</tr>`;
-  const custo = f => (m, r) => r ? f(r) : (m.consumoKmL ? "Faça a simulação" : SEM);
-  $("#comparacao").innerHTML = `<table><tr><td></td>${sel.map(m => `<th>${nome(m)}</th>`).join("")}</tr>
-    ${linha("Consumo médio", m => num(m.consumoKmL, " km/l"))}
-    ${linha("Tipo de dado", m => TIPOS[m.tipoInformacao] || SEM)}
-    ${linha("Tanque", m => num(m.tanqueL, " L"))}
-    ${linha("Autonomia", m => num(autonomia(m), " km"))}
-    ${linha("Custo por km", custo(r => reais(r.porKm, 3)))}
-    ${linha("Gasto semanal", custo(r => reais(r.semana)))}
-    ${linha("Gasto mensal", custo(r => reais(r.mes)))}
-    ${linha("Economia mensal frente à mais cara", custo(r => reais(pior - r.mes)))}</table>`;
+/* Chama o Worker e guarda a resposta no aparelho para não repetir a consulta */
+async function estimar(dados) {
+  const chaveCache = "ia1:" + Object.values(dados).join("|");
+  try { const salvo = JSON.parse(localStorage.getItem(chaveCache)); if (salvo) return salvo; } catch { /* sem cache */ }
+  const resposta = await fetch(URL_IA, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(dados), signal: AbortSignal.timeout(20000) });
+  if (!resposta.ok) throw new Error(resposta.status);
+  const ia = await resposta.json();
+  try { localStorage.setItem(chaveCache, JSON.stringify(ia)); } catch { /* sem cache */ }
+  return ia;
 }
 
 async function iniciar() {
+  $("#form").addEventListener("submit", consultar);
+  $("#nome").addEventListener("input", () => {
+    atual = null;
+    pedido++;
+    $("#marca").value = "";
+    $("#resultado").innerHTML = "";
+    ["#ano", "#versao"].forEach(id => { $(id).value = ""; $(id).disabled = true; });
+    sugerir(buscar($("#nome").value));
+  });
+  $("#sugestoes").addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (b) { escolher(modelos[b.dataset.i]); consultar(); }
+  });
+  $("#ano").addEventListener("change", () => { atualizarVersoes(); consultar(); });
+  $("#versao").addEventListener("change", () => consultar());
   try {
-    const resposta = await fetch("motos.json");
-    if (!resposta.ok) throw new Error("HTTP " + resposta.status);
-    motos = await resposta.json();
-    if (!Array.isArray(motos) || !motos.length) throw new Error("Lista vazia");
-    const opcoes = motos.map(m => `<option value="${limpar(m.id)}">${nome(m)}</option>`).join("");
-    $("#moto").innerHTML = opcoes;
-    document.querySelectorAll(".seletores select").forEach(s => { s.innerHTML = `<option value="">Escolha uma moto</option>` + opcoes; s.addEventListener("change", comparar); });
-    mostrarCards(); mostrarRanking(); comparar();
-    $("#busca").addEventListener("input", mostrarCards);
-    $("#tipo").addEventListener("change", mostrarRanking);
-    $("#form").addEventListener("submit", simular);
-  } catch (e) {
-    console.error(e);
-    $("#erro").hidden = false;
-    $("#erro").textContent = "Não foi possível carregar as motos. Abra o projeto com o Live Server (não com duplo clique) e confira o motos.json.";
-    $("#form").addEventListener("submit", ev => ev.preventDefault());
+    const resposta = await fetch("motos.json?v=5");
+    if (!resposta.ok) throw new Error(resposta.status);
+    modelos = (await resposta.json()).modelos;
+    if ($("#nome").value) sugerir(buscar($("#nome").value));
+  } catch (erro) {
+    console.error(erro);
+    $("#resultado").textContent = "Não foi possível carregar as motos. Atualize a página. No computador, use o Live Server.";
   }
 }
 iniciar();

@@ -1,55 +1,43 @@
-# Perebas Consumo Motors
-Sua moto, seu consumo, sua economia.
+# Consumo Motors
+**Sua moto. Seu consumo. Informação em um clique.**
 
-## Arquitetura
-Site estático: `index.html` (estrutura), `style.css` (visual), `script.js` (lógica), `motos.json` (dados). Sem instalação, banco ou API paga. A fonte vem do Google Fonts (há fonte reserva).
+Idealizado e desenvolvido por **Samuel de Melo Araújo**.
 
-## 1. Organizar no VS Code
-Coloque os cinco arquivos na mesma pasta `perebas-consumo-motors`, substituindo seu `index.html` e `motos.json` (guarde uma cópia antes). No VS Code: Arquivo > Abrir Pasta.
+## Como funciona
+O site (GitHub Pages) mostra os dados com fonte de `motos.json`. Se faltar consumo na cidade ou na estrada, chama `worker.js` (Cloudflare), que usa o modelo Llama 3.3 70B e devolve faixas, marcadas como estimativa de IA.
 
-## 2 e 3. Executar
-1. Abra Extensões (Ctrl+Shift+X), busque **Live Server** (Ritwick Dey) e instale.
-2. Clique com o botão direito no `index.html` > **Open with Live Server**.
+## Passo 1: publicar o site
+No repositório atual: Add file > Upload files, envie todos os arquivos e faça Commit.
 
-Alternativa com Python, no terminal da pasta: `python -m http.server 8000`, depois acesse http://localhost:8000.
-Não abra com duplo clique: o navegador bloqueia a leitura do JSON.
+## Passo 2: criar o Worker (ativa a IA)
+1. Crie uma conta em https://dash.cloudflare.com (plano Workers Free, sem cartão).
+2. Workers & Pages > Create > modelo "Hello World", nomeie `consumo-motors-ia` e faça Deploy.
+3. Edit code: apague tudo, cole o conteúdo de `worker.js` e faça Deploy.
+4. No Worker: Settings > Bindings > Add > **Workers AI**, nome da variável: `AI`.
+5. Settings > Variables and Secrets > Add: nome `SITE`, valor igual ao endereço do site, com barra no final (ex.: `https://usuario.github.io/repositorio/`). Deploy.
+6. Copie o endereço do Worker (`https://consumo-motors-ia.SEUNOME.workers.dev`).
 
-## 4. Testar
-| Teste | Entrada | Esperado |
-|---|---|---|
-| Cálculo | Factor 150, preço 6,00, 100 km, 6 e 26 dias | 1,81 L/dia; R$ 10,85/dia; R$ 282,10/mês; R$ 0,108/km |
-| Consumo real | Mesmos dados, consumo 40 | R$ 390,00/mês |
-| Sem dado | Bros 160 sem consumo real | Mensagem pedindo o consumo |
-| Validação | km 0 ou 8 dias na semana | Mensagem de erro, sem resultado |
-| Busca | "yamaha 2026" | Factor 150 e Fazer FZ25 |
-| Ranking | Filtro "Oficial" | Só dados oficiais, do maior km/l ao menor |
-| Comparador | Três motos após simular | Tabela com custos e economia |
-| Celular | F12 > ícone de dispositivo | Uma coluna, tabela rolável |
+Os nomes dos menus podem mudar no painel da Cloudflare.
 
-## 5. Adicionar motos
-Inclua um objeto no `motos.json`, separado por vírgula:
+## Passo 3: ligar o site à IA
+No GitHub, edite `script.js`, cole o endereço em `const URL_IA = "";` e faça Commit. Depois de alguns minutos, use Ctrl+F5.
 
-```json
-{"id":"nova","marca":"Marca","modelo":"Modelo","anoVersao":"2026","cilindrada":160,
- "consumoKmL":null,"tanqueL":null,"autonomiaKm":null,"combustivel":null,
- "tipoInformacao":null,"fonteNome":null,"fonteUrl":null,"dataConsulta":null,"observacao":null}
-```
-Use `id` único, ponto decimal, `tipoInformacao` igual a "oficial", "teste" ou "estimativa" e data AAAA-MM-DD. Se houver fonte, informe nome, URL (https) e data. A tela recalcula a autonomia a partir de consumo e tanque.
+## Testar
+- Pop 110i 2019: deve mostrar cidade e estrada com "Estimativa da IA".
+- Factor 150 2026: cidade com fonte, estrada pela IA.
+- Falha: confira `URL_IA`, o vínculo `AI`, a variável `SITE` e os Logs do Worker.
 
-## 6. Corrigir erros
-- **Aviso de carregamento:** use o Live Server; valide o JSON (vírgulas e aspas); confira o nome do arquivo.
-- **Sem estilo ou botões:** confira os nomes `style.css` e `script.js`.
-- **Alteração não aparece:** Ctrl+F5.
-- **Outros:** F12 > Console mostra o arquivo e a linha.
+A IA só funciona no site publicado: o Worker precisa ler o motos.json pela internet e só aceita o endereço definido em SITE. Com Live Server, apenas os dados com fonte aparecem.
 
-## 7. Publicar no GitHub Pages
-1. Crie uma conta em github.com e um repositório **público** `perebas-consumo-motors`.
-2. Add file > Upload files: envie os arquivos (não o ZIP) para a raiz e faça Commit.
-3. Settings > Pages > Source: **Deploy from a branch**, branch `main`, pasta `/ (root)`, Save.
-4. Aguarde alguns minutos. O endereço será `https://SEU-USUARIO.github.io/perebas-consumo-motors/`. Envie pelo WhatsApp.
+## Custos e limites (consultados em 26/12/2026)
+Workers AI: 10.000 neurons gratuitos por dia, renovados às 00:00 UTC. A estimativa é de algumas centenas de consultas novas por dia. No plano gratuito, ao atingir o limite as chamadas falham, sem cobrança. No plano pago há cobrança pelo excedente. Respostas ficam salvas no aparelho do usuário.
+Preços: https://developers.cloudflare.com/workers-ai/platform/pricing/
 
-## Sobre os dados (consulta em 26/12/2026)
-- "Oficial" significa número da fabricante reproduzido pela imprensa; não foi conferido no site da própria fabricante.
-- Várias "estimativas" vêm de fontes fracas. Confirme antes de divulgar o app.
-- Bros 160 e Factor 125 estão sem dados.
-- Meta para a próxima versão: conferir fichas técnicas nos sites oficiais.
+## Segurança
+Nenhuma chave no site. O Worker só aceita motos do catálogo e pedidos vindos do seu site. A checagem de origem pode ser falsificada fora do navegador; o pior efeito no plano gratuito é esgotar a cota do dia.
+
+## Dados
+Estimativas de IA podem errar. Os dados com fonte vieram de trechos de busca e não foram conferidos página a página. Anos de catálogo são aproximados.
+
+## Atualizar o motos.json
+Acrescente modelos em `modelos` (`marca`, `modelo`, `apelidos`, `anos`, `registros`). Cada registro: `ano`, `versao`, `cidade`, `estrada`, `media`, `tipo` ("oficial", "teste" ou "estimativa"), `fonte`, `url`, `verificado`, `condicao`, `obs`. Ao alterar, troque `?v=5` em `script.js` e `index.html`.

@@ -3,69 +3,29 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Perebas Consumo Motors</title>
-<meta name="description" content="Compare o consumo de motos e planeje o gasto com gasolina.">
+<title>Consumo Motors: quantos km sua moto faz por litro</title>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:ital,wght@0,700;1,800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
-<a class="pular" href="#conteudo">Pular para o conteúdo</a>
-<header class="topo">
- <a class="logo" href="#inicio"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 30a17 17 0 1 1 28 0"/><path d="M20 23l9-10"/><circle cx="20" cy="23" r="3"/></svg><span>Perebas<small>Consumo Motors</small></span></a>
- <nav aria-label="Principal"><a href="#motos">Motos</a><a href="#ranking">Ranking</a><a href="#simulador">Simulador</a><a href="#comparador">Comparar</a></nav>
-</header>
-<main id="conteudo">
-<section id="inicio" class="abertura">
- <h1>Sua moto, seu consumo, sua economia.</h1>
- <p>Saiba quanto a gasolina pesa no seu dia de trabalho. Grátis e sem cadastro.</p>
- <a class="botao" href="#simulador">Calcular meu gasto</a>
-</section>
-<p id="erro" class="aviso" role="alert" hidden></p>
-
-<section id="simulador">
- <h2>Simulador de combustível</h2>
- <p>Os valores abaixo também alimentam o painel e o comparador.</p>
- <div class="duas">
-  <form id="form" class="caixa" novalidate>
-   <label>Motocicleta<select id="moto"></select></label>
-   <label>Preço da gasolina (R$/L)<input id="preco" inputmode="decimal" placeholder="Ex.: 6,50"></label>
-   <label>Quilômetros por dia<input id="km" inputmode="decimal" value="100"></label>
-   <label>Dias por semana<input id="semana" inputmode="numeric" value="6"></label>
-   <label>Dias por mês<input id="mes" inputmode="numeric" value="26"></label>
-   <label>Consumo real da sua moto (km/l, opcional)<input id="real" inputmode="decimal"></label>
-   <button class="botao">Calcular</button>
-   <p id="msg" class="msg" role="alert"></p>
-  </form>
-  <div class="caixa" aria-live="polite"><div id="resultado">Informe o preço da gasolina e toque em Calcular.</div></div>
+<header><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 30a17 17 0 1 1 28 0"/><path d="M20 23l9-10"/><circle cx="20" cy="23" r="3"/></svg><p><strong>Consumo Motors</strong><span>Sua moto. Seu consumo. Informação em um clique.</span></p></header>
+<main>
+<h1>Quantos quilômetros sua moto faz com um litro de gasolina?</h1>
+<form id="form" autocomplete="off">
+ <label for="nome">Nome da moto</label>
+ <input id="nome" type="search" placeholder="Ex.: biz, factor, titan" aria-controls="sugestoes">
+ <ul id="sugestoes" aria-label="Sugestões"></ul>
+ <div class="campos">
+  <label>Fabricante<input id="marca" readonly placeholder="Automático"></label>
+  <label>Ano<select id="ano" disabled><option value="">Todos</option></select></label>
+  <label>Versão (opcional)<select id="versao" disabled><option value="">Todas</option></select></label>
  </div>
-</section>
-
-<section id="painel">
- <h2>Painel de economia</h2>
- <p>Gasto mensal estimado com cada moto no seu trajeto. Não são registros reais de abastecimento.</p>
- <div id="grafico" class="caixa">Faça uma simulação para ver o gráfico.</div>
-</section>
-
-<section id="comparador">
- <h2>Comparar até três motos</h2>
- <div class="seletores"><select aria-label="Moto 1"></select><select aria-label="Moto 2"></select><select aria-label="Moto 3"></select></div>
- <div id="comparacao" class="rolagem"></div>
-</section>
-
-<section id="ranking">
- <h2>Ranking de economia</h2>
- <p>Atenção: os métodos de medição são diferentes. Use a posição como referência, não como prova. Motos sem dado ficam de fora.</p>
- <label class="filtro">Tipo de dado<select id="tipo"><option value="">Todos</option><option value="oficial">Oficial</option><option value="teste">Teste independente</option><option value="estimativa">Estimativa</option></select></label>
- <ol id="lista"></ol>
-</section>
-
-<section id="motos">
- <h2>Consultar motos</h2>
- <label class="filtro">Buscar por marca, modelo ou ano<input id="busca" type="search" placeholder="Ex.: Yamaha 2026"></label>
- <div id="cards" class="grade"></div>
-</section>
+ <button>Consultar</button>
+</form>
+<div id="resultado" aria-live="polite"></div>
+<p class="nota">O consumo varia conforme condução, manutenção, combustível, carga e condições da via.</p>
 </main>
-<footer>Estimativas para planejamento. O consumo varia com carga, trânsito, manutenção e pilotagem.</footer>
-<script src="script.js"></script>
+<footer>Idealizado e desenvolvido por <strong>Samuel de Melo Araújo</strong>.</footer>
+<script src="script.js?v=4"></script>
 </body>
 </html>
